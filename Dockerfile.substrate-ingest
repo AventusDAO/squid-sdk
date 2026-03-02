@@ -1,0 +1,25 @@
+# Build from repo root:
+#   docker build -f Dockerfile.substrate-ingest -t subsquid/substrate-ingest:local .
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+FROM ${NODE_IMAGE} AS base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM base AS builder
+WORKDIR /squid
+COPY . .
+RUN node common/scripts/install-run-rush.js install
+RUN node common/scripts/install-run-rush.js build --to @subsquid/substrate-ingest
+RUN node common/scripts/install-run-rush.js deploy --project @subsquid/substrate-ingest
+
+FROM ${NODE_IMAGE} AS substrate-ingest
+ENV NODE_ENV=production
+WORKDIR /squid
+COPY --from=builder /squid/common/deploy /squid
+WORKDIR /squid/substrate/substrate-ingest
+USER node
+EXPOSE 9090
+ENTRYPOINT ["node", "./bin/run.js", "--prom-port", "9090"]
